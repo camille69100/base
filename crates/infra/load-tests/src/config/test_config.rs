@@ -423,6 +423,22 @@ impl TestConfig {
         if self.batch_size == 0 {
             return Err(BaselineError::Config("batch_size must be > 0".into()));
         }
+        if self.max_total_in_flight == Some(0) {
+            return Err(BaselineError::Config("max_total_in_flight must be > 0 when set".into()));
+        }
+        if self.max_concurrent_submit_requests == Some(0) {
+            return Err(BaselineError::Config(
+                "max_concurrent_submit_requests must be > 0 when set".into(),
+            ));
+        }
+        if self.target_gps == Some(0) {
+            return Err(BaselineError::Config("target_gps must be > 0 when set".into()));
+        }
+        if self.parse_duration()? == Some(Duration::ZERO) {
+            return Err(BaselineError::Config(
+                "duration must be > 0 (or omit for continuous)".into(),
+            ));
+        }
 
         if self.transaction_submission_rpcs.is_empty() {
             return Err(BaselineError::Config(
@@ -874,6 +890,46 @@ block_time: 0s
         let error = TestConfig::from_yaml(yaml).unwrap_err();
 
         assert!(error.to_string().contains("block_time must be > 0"));
+    }
+
+    #[test]
+    fn rejects_zero_duration() {
+        let yaml = r#"
+transaction_submission_rpcs: http://localhost:8545
+duration: 0s
+"#;
+
+        let error = TestConfig::from_yaml(yaml).unwrap_err();
+
+        assert!(error.to_string().contains("duration must be > 0"));
+    }
+
+    #[test]
+    fn rejects_zero_optional_caps() {
+        let cases = [
+            ("max_total_in_flight: 0", "max_total_in_flight must be > 0"),
+            (
+                "max_concurrent_submit_requests: 0",
+                "max_concurrent_submit_requests must be > 0",
+            ),
+            ("target_gps: 0", "target_gps must be > 0"),
+        ];
+
+        for (field, expected) in cases {
+            let yaml = format!(
+                r#"
+transaction_submission_rpcs: http://localhost:8545
+{field}
+"#
+            );
+
+            let error = TestConfig::from_yaml(&yaml).unwrap_err();
+
+            assert!(
+                error.to_string().contains(expected),
+                "expected error containing '{expected}', got: {error}"
+            );
+        }
     }
 
     #[test]
